@@ -104,4 +104,57 @@ try{
 }catch(err){if(generation===policeGeneration)policeMsg.textContent=err.message==='network'?'Неуспешно зареждане. Опитайте отново.':'Невалиден код.';}
 finally{if(generation===policeGeneration)btn.disabled=false;}
 });
+
+/* P08: ticket matching; P10: original photographs decrypted by the completed match. */
+(()=>{
+const styles=document.createElement('style');styles.textContent=`
+#ticket-match{margin-top:24px;padding-top:20px;border-top:1px solid #ded2bd}
+#ticket-match p{margin:8px 0 15px}
+#ticket-match .ticket-row{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;gap:10px;margin-bottom:10px;font-weight:650}
+#ticket-match select{font:inherit;width:100%;min-width:0;background:#fff;color:var(--ink);border:1px solid #a69b88;border-radius:4px;padding:12px 8px}
+#ticket-match button{margin-top:8px;width:100%}
+#ticket-match button:disabled{opacity:.65;cursor:default}
+#ticket-status{min-height:1.55em;margin:10px 0 0;font-weight:650}
+#p10-gallery{margin-top:22px;padding-top:18px;border-top:1px solid #ded2bd}
+#p10-gallery[hidden]{display:none}
+#p10-gallery h4{font-size:16px;margin:18px 0 12px}
+#p10-gallery .family-thumb{aspect-ratio:3/2;height:auto}
+#p10-gallery .family-thumb img{width:100%;height:100%;object-fit:cover}
+#p10-viewer{padding:0;border:none;background:#191c19;color:#fff8e9;max-width:1000px;width:calc(100% - 24px);height:94dvh;max-height:94dvh;border-radius:8px;overflow:hidden}
+#p10-viewer[open]{display:flex;flex-direction:column}
+#p10-viewer::backdrop{background:rgba(0,0,0,.8)}
+#p10-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px;touch-action:pan-x pan-y pinch-zoom}
+#p10-img{display:block;width:100%;height:auto;max-width:none;margin:auto}
+@media(max-width:680px){#p10-viewer{width:100%;max-width:100%;height:100dvh;max-height:100dvh;margin:0;border-radius:0}}
+`;document.head.appendChild(styles);
+const form=document.createElement('form');form.id='ticket-match';
+form.innerHTML='<h3>На кого принадлежи всеки талон?</h3><p>Разследващите установиха, че всеки от седемте купувачи е направил по една поръчка. Посочете на кого принадлежи всеки талон. Използвайте всяко име веднъж.</p>';
+const names=['Адриана Цанева','Виктор Вълков','Елена Стоянова','Мария Танева','Мартин Пеев','Петър Миланов','София Добрева'];
+const tickets=['Т24','Т37','Т55','Т64','Т71','Т83','Т92'];
+const selects=tickets.map(ticket=>{const row=document.createElement('label');row.className='ticket-row';const caption=document.createElement('span');caption.textContent=ticket;const select=document.createElement('select');select.required=true;select.setAttribute('aria-label','Талон '+ticket);select.add(new Option('Изберете име…',''));names.forEach(name=>select.add(new Option(name,name)));row.append(caption,select);form.append(row);return select;});
+const submit=document.createElement('button');submit.type='submit';submit.textContent='Провери разпределението';form.append(submit);
+const status=document.createElement('p');status.id='ticket-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');form.append(status);profileAccess.append(form);
+const gallery=document.createElement('div');gallery.id='p10-gallery';gallery.hidden=true;profileAccess.append(gallery);
+const dialog=document.createElement('dialog');dialog.id='p10-viewer';dialog.setAttribute('aria-label','Фотографски архив на Адриана Цанева');dialog.innerHTML='<div class="viewer-toolbar"><div><span id="p10-counter"></span><strong id="p10-title"></strong></div><button id="p10-close" type="button" aria-label="Затвори снимката">✕</button></div><div id="p10-scroll"><img id="p10-img" alt=""></div><div class="viewer-controls"><button id="p10-prev" type="button" aria-label="Предишна снимка">‹</button><button id="p10-minus" type="button" aria-label="Намали">−</button><button id="p10-reset" type="button" aria-label="Възстанови мащаба">100%</button><button id="p10-plus" type="button" aria-label="Увеличи">+</button><button id="p10-next" type="button" aria-label="Следваща снимка">›</button></div>';document.body.append(dialog);
+const el=id=>document.getElementById('p10-'+id),img=el('img'),scroller=el('scroll');
+let urls=[],page=0,zoom=100,solved=false,busy=false;
+const titleFor=i=>'Снимка '+String(i+1).padStart(2,'0');
+function setZoom(value){zoom=Math.max(100,Math.min(400,value));img.style.width=zoom+'%';el('reset').textContent=zoom+'%';el('minus').disabled=zoom===100;el('plus').disabled=zoom===400;}
+function show(i){if(i<0||i>=urls.length)return;page=i;el('title').textContent=titleFor(i);el('counter').textContent=(i+1)+' / '+urls.length;img.src=urls[i];img.alt=titleFor(i);setZoom(100);scroller.scrollTop=0;scroller.scrollLeft=0;el('prev').disabled=i===0;el('next').disabled=i===urls.length-1;if(!dialog.open)dialog.showModal();}
+el('close').onclick=()=>dialog.close();el('prev').onclick=()=>show(page-1);el('next').onclick=()=>show(page+1);el('minus').onclick=()=>setZoom(zoom-25);el('plus').onclick=()=>setZoom(zoom+25);el('reset').onclick=()=>{setZoom(100);scroller.scrollTop=0;scroller.scrollLeft=0;};
+function unlockGallery(blobs){urls=blobs.map(b=>URL.createObjectURL(b));gallery.replaceChildren();const h=document.createElement('h3');h.textContent='П10 — Фотографски архив на Адриана Цанева';gallery.append(h);
+for(const [heading,start,end] of [['20.12.2026 г. · Коледен базар',0,11],['21.12.2026 г. · Благотворителен бал',11,19]]){const h4=document.createElement('h4');h4.textContent=heading;const grid=document.createElement('div');grid.className='family-grid';gallery.append(h4,grid);for(let i=start;i<end;i++){const card=document.createElement('button');card.type='button';card.className='family-card';const thumb=document.createElement('span');thumb.className='family-thumb';const pic=document.createElement('img');pic.src=urls[i];pic.alt=titleFor(i);pic.loading='lazy';thumb.append(pic);const label=document.createElement('span');label.className='family-label';label.textContent=titleFor(i);card.append(thumb,label);card.onclick=()=>show(i);grid.append(card);}}
+gallery.hidden=false;}
+const counts=[3,3,2,2,3,4,2];
+async function decryptGroup(root,i){const resp=await fetch('archive/p10-'+String(i+1).padStart(2,'0')+'.enc');if(!resp.ok)throw Error('network');const bytes=Uint8Array.from(atob((await resp.text()).trim()),c=>c.charCodeAt(0));
+const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:bytes.slice(0,16),iterations:150000,hash:'SHA-256'},root,{name:'AES-GCM',length:256},false,['decrypt']);const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(16,28)},key,bytes.slice(28));const view=new DataView(plain),blobs=[];let offset=0;while(offset<plain.byteLength){const length=view.getUint32(offset);offset+=4;if(!length||offset+length>plain.byteLength)throw Error('invalid data');blobs.push(new Blob([plain.slice(offset,offset+length)],{type:'image/webp'}));offset+=length;}if(blobs.length!==counts[i])throw Error('invalid count');return blobs;}
+form.addEventListener('submit',async e=>{e.preventDefault();if(busy||solved)return;const values=selects.map(s=>s.value);if(values.some(v=>!v)||new Set(values).size!==7){status.textContent='Използвайте всяко име само веднъж.';status.style.color='#a03930';return;}
+const generation=policeGeneration;busy=true;submit.disabled=true;selects.forEach(s=>s.disabled=true);status.style.color='var(--muted)';status.textContent='Проверка…';let authenticated=false;
+try{const root=await crypto.subtle.importKey('raw',new TextEncoder().encode(values.join('|')),'PBKDF2',false,['deriveKey']);const first=await decryptGroup(root,0);authenticated=true;if(generation!==policeGeneration)return;status.textContent='Зареждане на снимките…';const rest=await Promise.all(counts.slice(1).map((_,i)=>decryptGroup(root,i+1)));if(generation!==policeGeneration)return;const blobs=first.concat(...rest);if(blobs.length!==19)throw Error('invalid count');unlockGallery(blobs);solved=true;status.style.color='#314b3d';status.textContent='Правилно! Фотографският архив е отключен.';gallery.scrollIntoView({block:'start'});
+}catch(err){if(generation!==policeGeneration)return;status.style.color='#a03930';status.textContent=!authenticated&&err.name==='OperationError'?'Разпределението е грешно. Проверете уликите.':'Снимките не се заредиха. Опитайте отново.';if(!authenticated&&err.name==='OperationError')await new Promise(r=>setTimeout(r,3000));}
+finally{if(generation===policeGeneration){busy=false;submit.disabled=solved;selects.forEach(s=>s.disabled=solved);}}
+});
+document.getElementById('lock').addEventListener('click',()=>{if(dialog.open)dialog.close();img.removeAttribute('src');urls.forEach(u=>URL.revokeObjectURL(u));urls=[];gallery.hidden=true;gallery.replaceChildren();solved=false;busy=false;form.reset();selects.forEach(s=>s.disabled=false);submit.disabled=false;status.textContent='';});
+})();
+
 </script></body></html>
