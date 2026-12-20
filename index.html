@@ -60,6 +60,37 @@ let policeGeneration=0;
 document.getElementById('p01-open').addEventListener('click',()=>{profileReader.showModal();profileScroll.scrollTop=0;});
 document.getElementById('p01-close').addEventListener('click',()=>profileReader.close());
 document.getElementById('lock').addEventListener('click',()=>{policeGeneration++;if(profileReader.open)profileReader.close();profileScroll.replaceChildren();profileAccess.hidden=true;policeForm.style.display='';policeForm.querySelector('button').disabled=false;});
+/* P02–P07: five uploaded photographs, accessible only after the second gate. */
+const policeDocsStyle=document.createElement('style');policeDocsStyle.textContent=`
+#police-docs-grid{margin-top:18px}
+#police-docs-state{font-size:14px;color:var(--muted);margin:10px 0 0}
+#police-doc-viewer{padding:0;border:none;background:#191c19;color:#fff8e9;max-width:900px;width:calc(100% - 24px);height:94dvh;max-height:94dvh;border-radius:8px;overflow:hidden}
+#police-doc-viewer[open]{display:flex;flex-direction:column}
+#police-doc-viewer::backdrop{background:rgba(0,0,0,.8)}
+#police-doc-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:block;padding:10px;touch-action:pan-x pan-y pinch-zoom}
+#police-doc-image{display:block;width:100%;max-width:none;height:auto;margin:0 auto}
+@media(max-width:680px){#police-doc-viewer{width:100%;max-width:100%;height:100dvh;max-height:100dvh;margin:0;border-radius:0}}
+`;document.head.appendChild(policeDocsStyle);
+const policeDocsGrid=document.createElement('div');policeDocsGrid.id='police-docs-grid';policeDocsGrid.className='family-grid';profileAccess.appendChild(policeDocsGrid);
+const policeDocsState=document.createElement('p');policeDocsState.id='police-docs-state';policeDocsState.setAttribute('role','status');profileAccess.appendChild(policeDocsState);
+const policeDocViewer=document.createElement('dialog');policeDocViewer.id='police-doc-viewer';policeDocViewer.setAttribute('aria-label','Преглед на документ от полицейското досие');
+policeDocViewer.innerHTML='<div class="viewer-toolbar"><div><span id="police-doc-counter"></span><strong id="police-doc-title"></strong></div><button id="police-doc-close" type="button" aria-label="Затвори прегледа">✕</button></div><div id="police-doc-scroll"><img id="police-doc-image" alt=""></div><div class="viewer-controls"><button id="police-doc-prev" type="button" aria-label="Предишен документ">‹</button><button id="police-doc-minus" type="button" aria-label="Намали">−</button><button id="police-doc-reset" type="button" aria-label="Възстанови мащаба">100%</button><button id="police-doc-plus" type="button" aria-label="Увеличи">+</button><button id="police-doc-next" type="button" aria-label="Следващ документ">›</button></div>';
+document.body.appendChild(policeDocViewer);
+const policeDocEl=id=>document.getElementById('police-doc-'+id),policePhoto=policeDocEl('image'),policeDocScroll=policeDocEl('scroll');
+let policeDocs=[],policeDocPage=0,policeDocZoom=100;
+function policeDocSetZoom(value){policeDocZoom=Math.max(100,Math.min(300,value));policePhoto.style.width=policeDocZoom+'%';policeDocEl('reset').textContent=policeDocZoom+'%';policeDocEl('minus').disabled=policeDocZoom===100;policeDocEl('plus').disabled=policeDocZoom===300;}
+function policeDocShow(i){if(i<0||i>=policeDocs.length)return;policeDocPage=i;const doc=policeDocs[i];policeDocEl('title').textContent=doc.title;policeDocEl('counter').textContent=doc.ref+' · '+(i+1)+' / '+policeDocs.length;policePhoto.src=doc.src;policePhoto.alt=doc.title;policeDocSetZoom(100);policeDocScroll.scrollTop=0;policeDocScroll.scrollLeft=0;policeDocEl('prev').disabled=i===0;policeDocEl('next').disabled=i===policeDocs.length-1;if(!policeDocViewer.open)policeDocViewer.showModal();}
+policeDocEl('close').addEventListener('click',()=>policeDocViewer.close());
+policeDocEl('prev').addEventListener('click',()=>policeDocShow(policeDocPage-1));
+policeDocEl('next').addEventListener('click',()=>policeDocShow(policeDocPage+1));
+policeDocEl('minus').addEventListener('click',()=>policeDocSetZoom(policeDocZoom-25));
+policeDocEl('plus').addEventListener('click',()=>policeDocSetZoom(policeDocZoom+25));
+policeDocEl('reset').addEventListener('click',()=>{policeDocSetZoom(100);policeDocScroll.scrollLeft=0;policeDocScroll.scrollTop=0;});
+async function loadPoliceDocuments(password,generation){policeDocsState.textContent='Зареждане на документите…';
+try{const result=await fetch('archive/p02-p07.enc');if(!result.ok)throw Error('network');const bytes=Uint8Array.from(atob((await result.text()).trim()),c=>c.charCodeAt(0)),encoder=new TextEncoder();const root=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:bytes.slice(0,16),iterations:150000,hash:'SHA-256'},root,{name:'AES-GCM',length:256},false,['decrypt']);const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(16,28)},key,bytes.slice(28));if(generation!==policeGeneration)return;
+policeDocs=JSON.parse(new TextDecoder().decode(plain));if(policeDocs.length!==5)throw Error('unexpected document count');policeDocsGrid.replaceChildren();policeDocs.forEach((doc,i)=>{const b=document.createElement('button');b.type='button';b.className='family-card';const thumb=document.createElement('span');thumb.className='family-thumb';const img=document.createElement('img');img.loading='lazy';img.src=doc.src;img.alt=doc.title;thumb.appendChild(img);const label=document.createElement('span');label.className='family-label';const ref=document.createElement('small');ref.textContent=doc.ref;label.append(ref,document.createTextNode(doc.title));b.append(thumb,label);b.addEventListener('click',()=>policeDocShow(i));policeDocsGrid.appendChild(b);});policeDocsState.textContent='';
+}catch(err){if(generation===policeGeneration)policeDocsState.textContent='Документите не се заредиха. Затворете архива и опитайте отново.';}}
+document.getElementById('lock').addEventListener('click',()=>{if(policeDocViewer.open)policeDocViewer.close();policeDocs=[];policeDocsGrid.replaceChildren();policePhoto.removeAttribute('src');policeDocsState.textContent='';});
 policeForm.addEventListener('submit',async e=>{e.preventDefault();const password=policePass.value;policePass.blur();const btn=policeForm.querySelector('button'),generation=++policeGeneration;btn.disabled=true;policeMsg.textContent='';
 try{
  const response=await fetch('archive/p01-profiles.enc');if(!response.ok)throw new Error('network');
@@ -69,6 +100,7 @@ try{
  const clear=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(16,28)},key,raw.slice(28));
  if(generation!==policeGeneration)return;
  profileScroll.innerHTML=new TextDecoder().decode(clear);policeForm.style.display='none';policePass.value='';profileAccess.hidden=false;policeMsg.textContent='';
+ void loadPoliceDocuments(password,generation);
 }catch(err){if(generation===policeGeneration)policeMsg.textContent=err.message==='network'?'Неуспешно зареждане. Опитайте отново.':'Невалиден код.';}
 finally{if(generation===policeGeneration)btn.disabled=false;}
 });
